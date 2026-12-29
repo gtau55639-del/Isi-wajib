@@ -1,4 +1,4 @@
-name: Ekspor APK dan EXE
+name: Build APK dan EXE
 
 # Jalan otomatis tiap push, atau manual lewat tab Actions > Run workflow
 on:
@@ -9,16 +9,25 @@ env:
   GODOT: "4.5"
 
 jobs:
-  ekspor:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - name: Cari folder proyek
         run: |
-          DIR=$(dirname "$(find . -name project.godot -not -path './.godot/*' | head -n 1)")
-          test -f "$DIR/project.godot" || { echo "project.godot tidak ditemukan"; exit 1; }
-          echo "PROYEK=$DIR" >> "$GITHUB_ENV"
+          cari() { find . -name project.godot -not -path '*/.godot/*' | head -n 1; }
+          if [ -z "$(cari)" ]; then
+            # proyek masih berbentuk zip: bongkar yang versinya paling baru
+            ZIP=$(find . -iname '*.zip' -not -path './.git/*' | sort -V | tail -n 1)
+            if [ -n "$ZIP" ]; then echo "Membongkar $ZIP"; unzip -oq "$ZIP" -d _proyek; fi
+          fi
+          if [ -z "$(cari)" ]; then
+            echo "::error::Proyek belum ada di repo. Upload Operation_Overlord_v1.47.zip ke repo, lalu jalankan lagi."
+            echo "Isi repo sekarang:"; find . -maxdepth 3 -not -path './.git*'
+            exit 1
+          fi
+          echo "PROYEK=$(dirname "$(cari)")" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v4
         with:
@@ -72,13 +81,13 @@ jobs:
       - name: Impor aset
         run: ~/godot/godot --headless --path "$PROYEK" --import
 
-      - name: Ekspor APK
+      - name: Build APK
         run: |
           mkdir -p hasil/apk
           ~/godot/godot --headless --path "$PROYEK" --export-debug "Android" "$PWD/hasil/apk/Overlord.apk"
           test -s hasil/apk/Overlord.apk
 
-      - name: Ekspor EXE
+      - name: Build EXE
         run: |
           mkdir -p hasil/windows
           ~/godot/godot --headless --path "$PROYEK" --export-release "Windows" "$PWD/hasil/windows/Overlord.exe"
